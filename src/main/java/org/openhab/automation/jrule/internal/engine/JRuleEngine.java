@@ -51,7 +51,6 @@ import org.openhab.core.items.Item;
 import org.openhab.core.items.ItemNotFoundException;
 import org.openhab.core.items.ItemRegistry;
 import org.openhab.core.items.events.ItemEvent;
-import org.openhab.core.library.items.NumberItem;
 import org.openhab.core.library.types.DecimalType;
 import org.openhab.core.library.types.QuantityType;
 import org.openhab.core.persistence.PersistenceServiceRegistry;
@@ -303,51 +302,38 @@ public class JRuleEngine implements PropertyChangeListener {
             if (context.getNeq().isPresent() && context.getNeq().filter(ref -> !stateAsString.equals(ref)).isEmpty()) {
                 logDebug("precondition mismatch: {} != {}", stateAsString, context.getNeq().get());
                 return false;
-            } else {
-                // Cannot compare non-numeric items
-                if (isNumericComparisonPresent(context) && !isNumericItem(item)) {
-                    logWarn("Non-numeric item {} used in precondition that compares values using lt/lte/gt/gte - this will never match. Check your '{}' rule definition",
-                            context.getItem(), jRuleExecutionContext.getUid());
-                    return false;
-                }
-
-                boolean stateIsNumeric = state instanceof QuantityType || state instanceof DecimalType;
-
-                if (context.getLt().isPresent() && (!stateIsNumeric || context.getLt()
-                        .filter(ref -> QuantityType.valueOf(stateAsString).doubleValue() < ref).isEmpty())) {
-                    logDebug("precondition mismatch: {} < {}", stateAsString, context.getLt().get());
-                    return false;
-                }
-                if (context.getLte().isPresent() && (!stateIsNumeric || context.getLte()
-                        .filter(ref -> QuantityType.valueOf(stateAsString).doubleValue() <= ref).isEmpty())) {
-                    logDebug("precondition mismatch: {} <= {}", stateAsString, context.getLte().get());
-                    return false;
-                }
-                if (context.getGt().isPresent() && (!stateIsNumeric || context.getGt()
-                        .filter(ref -> QuantityType.valueOf(stateAsString).doubleValue() > ref).isEmpty())) {
-                    logDebug("precondition mismatch: {} > {}", stateAsString, context.getGt().get());
-                    return false;
-                }
-                if (context.getGte().isPresent() && (!stateIsNumeric || context.getGte()
-                        .filter(ref -> QuantityType.valueOf(stateAsString).doubleValue() >= ref).isEmpty())) {
-                    logDebug("precondition mismatch: {} >= {}", stateAsString, context.getGte().get());
-                    return false;
-                }
-
             }
+
+            // lt/lte/gt/gte only match numeric states (DecimalType incl. PercentType, QuantityType); UNDEF/NULL or
+            // other non-numeric states never match
+            final Double numericState = (state instanceof DecimalType || state instanceof QuantityType)
+                    ? ((Number) state).doubleValue()
+                    : null;
+
+            if (context.getLt().isPresent()
+                    && (numericState == null || context.getLt().filter(ref -> numericState < ref).isEmpty())) {
+                logDebug("precondition mismatch: {} < {}", stateAsString, context.getLt().get());
+                return false;
+            }
+            if (context.getLte().isPresent()
+                    && (numericState == null || context.getLte().filter(ref -> numericState <= ref).isEmpty())) {
+                logDebug("precondition mismatch: {} <= {}", stateAsString, context.getLte().get());
+                return false;
+            }
+            if (context.getGt().isPresent()
+                    && (numericState == null || context.getGt().filter(ref -> numericState > ref).isEmpty())) {
+                logDebug("precondition mismatch: {} > {}", stateAsString, context.getGt().get());
+                return false;
+            }
+            if (context.getGte().isPresent()
+                    && (numericState == null || context.getGte().filter(ref -> numericState >= ref).isEmpty())) {
+                logDebug("precondition mismatch: {} >= {}", stateAsString, context.getGte().get());
+                return false;
+            }
+
             logDebug("precondition match: {} matches {}", stateAsString, context);
             return true;
         });
-    }
-
-    private static boolean isNumericItem(Item item) {
-        return (item instanceof NumberItem)
-                || (item instanceof GroupItem groupItem && groupItem.getBaseItem() instanceof NumberItem);
-    }
-
-    private static boolean isNumericComparisonPresent(JRulePreconditionContext context) {
-        return context.getLt().isPresent() || context.getLte().isPresent() || context.getGt().isPresent()
-                || context.getGte().isPresent();
     }
 
     @Override
