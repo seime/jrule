@@ -46,6 +46,10 @@
     + [Example 42 - Persist future data](#example-42---persist-future-data)
     + [Example 43 - Creating a rule dynamically using JRuleBuilder](#example-43---creating-a-rule-dynamically-using-jrulebuilder)
     + [Example 44 - Setting items linked to a thing to UNDEF when thing goes offline](#example-44---setting-items-linked-to-a-thing-to-undef-when-thing-goes-offline)
+    + [Example 45 - Getting the timestamp of the previous state update/change when a state change event occurred](#example-45---getting-the-timestamp-of-the-previous-state-update-change-when-a-state-change-event-occurred)
+    + [Example 46 - Getting the source that triggered the event](#example-46---getting-the-source-that-triggered-the-event)
+    + [Example 47 - Send a push-notification through myOpenhab module action](#example-47---send-a-push-notification-through-myopenhab-module-action)
+    
 
 ### Example 1 - Invoke another item Switch from rule
 
@@ -1043,7 +1047,7 @@ public class DemoRule extends JRule {
 }
 ```
 
-## Example 41 - Get Metadata and Tags
+### Example 41 - Get Metadata and Tags
 
 Use case: Get Tags and Metadata of Items
 
@@ -1068,7 +1072,7 @@ public class DemoRule extends JRule {
 }
 ```
 
-## Example 42 - Persist future data
+### Example 42 - Persist future data
 
 Use case: Persist future data for e.g. Tibber future prices
 
@@ -1097,7 +1101,7 @@ public class DemoRule extends JRule {
 }
 ```
 
-## Example 43 - Creating a rule dynamically using JRuleBuilder
+### Example 43 - Creating a rule dynamically using JRuleBuilder
 
 Use case: Build a rule dynamically during runtime without static annotations. Can be used when rule parameters are not
 known at compile time, e.g. when they are read from a configuration file
@@ -1127,7 +1131,7 @@ public class DynamicRuleModule extends JRule {
 }
 ```
 
-## Example 44 - Setting items linked to a thing to UNDEF when thing goes offline
+### Example 44 - Setting items linked to a thing to UNDEF when thing goes offline
 
 Use case: No longer be fooled by outdated item states when a thing goes offline
 
@@ -1155,5 +1159,130 @@ public class ChannelsToUndefWhenTingOffline extends JRule {
     List<JRuleChannel> channels = thing.getChannels();
     channels.forEach(channel -> thing.getLinkedItems(channel).forEach(JRuleItem::postUndefUpdate));
   }
+}
+```
+
+### Example 45 - Getting the timestamp of the previous state update/change when a state change event occurred
+
+Use case: Getting the duration how long an item was in the previous state before changing
+
+```java
+package org.openhab.automation.jrule.rules.user;
+
+import static org.openhab.automation.jrule.generated.items.JRuleItemNames.switchItem;
+import static org.openhab.automation.jrule.rules.value.JRuleOnOffValue.OFF;
+import static org.openhab.automation.jrule.rules.value.JRuleOnOffValue.ON;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
+
+import org.apache.commons.lang3.time.DurationFormatUtils;
+import org.openhab.automation.jrule.rules.JRule;
+import org.openhab.automation.jrule.rules.JRuleName;
+import org.openhab.automation.jrule.rules.JRuleWhenItemChange;
+import org.openhab.automation.jrule.rules.event.JRuleItemEvent;
+import org.openhab.automation.jrule.rules.value.JRuleValue;
+
+public class TimestampsLastUpdateLastChange extends JRule {
+
+  @JRuleName("Getting the duration of previous state")
+  @JRuleWhenItemChange(item = switchItem)
+  public void getDurationOfPreviousState(JRuleItemEvent event) {
+    JRuleValue previousState = event.getOldState();
+    JRuleValue currentState = event.getState();
+    ZonedDateTime lastChange = event.getLastStateChange();
+    ZonedDateTime lastUpdate = event.getLastStateUpdate();
+    String itemName = event.getItem().getName();
+
+    if (lastChange != null) {
+      Duration dur = Duration.between(lastChange, Instant.now().atZone(ZoneId.systemDefault()));
+      String formattedDuration = DurationFormatUtils.formatDurationWords(dur.toMillis(), true, true);
+      logInfo("Item {} was in state {} for {} before changing to {}.", itemName, previousState, formattedDuration, currentState);
+
+      // If switch was ON for longer than 1 minute, log a warning
+      if (previousState == ON && currentState == OFF && dur.toMinutes() >= 1) {
+        logWarn("Item {} was ON for more than 1 minute before turning OFF ({}).", itemName, formattedDuration);
+      }
+    }
+    else {
+      logInfo("Item {} was in state {} since unknown time before changing to {}.", itemName, previousState, currentState);
+    }
+
+    if (lastUpdate != null) {
+      logInfo("Item {} was last updated at {}.", itemName, lastUpdate);
+    }
+    else {
+      logInfo("Item {} was never updated.", itemName);
+    }
+  }
+}
+```
+
+### Example 46 - Getting the source that triggered the event
+
+Use case: Checking if a rule was triggerd by itself or by a POST request
+
+```java
+package org.openhab.automation.jrule.rules.user;
+
+import java.time.Duration;
+import static org.openhab.automation.jrule.generated.items.JRuleItemNames.switchItem;
+
+import org.openhab.automation.jrule.generated.items.JRuleItems;
+import org.openhab.automation.jrule.rules.JRule;
+import org.openhab.automation.jrule.rules.JRuleName;
+import org.openhab.automation.jrule.rules.JRuleWhenItemChange;
+import org.openhab.automation.jrule.rules.event.JRuleItemEvent;
+import org.openhab.automation.jrule.rules.value.JRuleOnOffValue;
+
+public class EventSource extends JRule {
+         
+    @JRuleName("Switch Reset")
+    @JRuleWhenItemChange(item = switchItem)
+    public void switchReset(JRuleItemEvent event) {
+        logInfo("Item '{}' changed to '{}'. Event source: '{}'", event.getItem().getName(), event.getState().toString(), event.getSource());
+
+        if(event.getSource() != null)
+        {
+            String[] eventParts = event.getSource().split("\\$");
+            if(eventParts.length == 2 && eventParts[0].equals("org.openhab.core.io.rest")) {
+                logInfo("REST Api call detected from user: {}", eventParts[1]);
+            }
+
+            if(event.getSource().startsWith("org.openhab.automation.jrule.rules.user.EventSource$lambda$switchReset")) {
+                logWarn("Loop detected. Exiting...");
+                return;
+            }
+        }
+
+        JRuleOnOffValue newValue = event.getState() == JRuleOnOffValue.ON ? JRuleOnOffValue.OFF : JRuleOnOffValue.ON;
+        createTimer(Duration.ofSeconds(5), (Void) -> {
+            JRuleItems.switchItem.postUpdate(newValue);
+        });
+    }
+}
+```
+
+### Example 47 - Send a push-notification through myOpenhab module action
+
+Use case: receive push notification on mobile phone about important events
+
+```java
+package org.openhab.automation.jrule.rules.user;
+
+import org.openhab.automation.jrule.rules.event.JRuleEvent;
+import org.openhab.automation.jrule.rules.JRuleName;
+import org.openhab.automation.jrule.rules.JRuleWhenThingTrigger;
+import org.openhab.automation.jrule.rules.JRule;
+import org.openhab.automation.jrule.generated.moduleactions.JRuleModuleActions.notificationSendExtendedBroadcastNotification;
+
+public class MyOpenhabNotification extends JRule {
+    @JRuleName("Send Push-Notification over MyOpenhab")
+    @JRuleWhenThingTrigger(from = JRuleThingStatus.ONLINE)
+    public void notifyAboutOnlineThing(JRuleEvent event) {
+        notificationSendExtendedBroadcastNotification("a thing went online", "lightbulb", "thingOnlineNotification")
+    }
 }
 ```
