@@ -24,6 +24,7 @@ import org.openhab.automation.jrule.internal.JRuleConfig;
 import org.openhab.automation.jrule.internal.JRuleConstants;
 import org.openhab.automation.jrule.internal.JRuleLog;
 import org.openhab.automation.jrule.internal.generator.JRuleAbstractClassGenerator;
+import org.openhab.automation.jrule.internal.generator.JRuleJavaIdentifier;
 import org.openhab.core.automation.annotation.ActionInput;
 import org.openhab.core.automation.annotation.RuleAction;
 import org.openhab.core.thing.Thing;
@@ -182,6 +183,7 @@ public class JRuleThingActionClassGenerator extends JRuleAbstractClassGenerator 
 
                         List<Object> args = new ArrayList<>();
                         methodMap.put("args", args);
+                        Set<String> usedParameterNames = new HashSet<>();
                         Arrays.stream(method.getParameters()).forEach(parameter -> {
                             if (parameter.getAnnotation(ActionInput.class) != null) {
                                 Map<Object, Object> arg = new HashMap<>();
@@ -189,7 +191,9 @@ public class JRuleThingActionClassGenerator extends JRuleAbstractClassGenerator 
                                 arg.put("type", parameterType.getTypeName());
                                 arg.put("reflectionType", ClassUtils.primitiveToWrapper(parameter.getType())
                                         .getTypeName().replaceFirst("java.lang.", ""));
-                                arg.put("name", parameter.getAnnotation(ActionInput.class).name());
+                                String actionInputName = parameter.getAnnotation(ActionInput.class).name();
+                                arg.put("name", JRuleJavaIdentifier.toIdentifier(actionInputName, usedParameterNames));
+                                arg.put("label", StringUtils.defaultString(actionInputName).replace("*/", "* /"));
                                 args.add(arg);
                             }
                         });
