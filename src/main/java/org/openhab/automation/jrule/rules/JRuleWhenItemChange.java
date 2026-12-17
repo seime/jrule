@@ -12,14 +12,17 @@
  */
 package org.openhab.automation.jrule.rules;
 
-import java.lang.annotation.*;
+import java.lang.annotation.ElementType;
+import java.lang.annotation.Repeatable;
+import java.lang.annotation.Retention;
+import java.lang.annotation.RetentionPolicy;
+import java.lang.annotation.Target;
 
 /**
  * The {@link JRuleWhenItemChange}
  *
  * @author Robert Delbrück
  */
-@Inherited
 @Repeatable(JRuleWhenItemChanges.class)
 @Retention(RetentionPolicy.RUNTIME)
 @Target({ ElementType.METHOD })

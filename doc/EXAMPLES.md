@@ -49,6 +49,7 @@
     + [Example 45 - Getting the timestamp of the previous state update/change when a state change event occurred](#example-45---getting-the-timestamp-of-the-previous-state-update-change-when-a-state-change-event-occurred)
     + [Example 46 - Getting the source that triggered the event](#example-46---getting-the-source-that-triggered-the-event)
     + [Example 47 - Send a push-notification through myOpenhab module action](#example-47---send-a-push-notification-through-myopenhab-module-action)
+    + [Example 48 - Rule inheritance](#example-48---rule-inheritance)
     
 
 ### Example 1 - Invoke another item Switch from rule
@@ -1283,6 +1284,46 @@ public class MyOpenhabNotification extends JRule {
     @JRuleWhenThingTrigger(from = JRuleThingStatus.ONLINE)
     public void notifyAboutOnlineThing(JRuleEvent event) {
         notificationSendExtendedBroadcastNotification("a thing went online", "lightbulb", "thingOnlineNotification")
+    }
+}
+```
+
+### Example 48 - Rule inheritance
+
+Use case: Define reusable abstract rule classes for re-use across multiple installations/rule sets.
+
+
+```java
+package org.openhab.automation.jrule.rules.user;
+
+import org.openhab.automation.jrule.internal.engine.JRuleEngine;
+import org.openhab.automation.jrule.rules.JRule;
+
+public abstract class AbstractThingMonitoringRule extends JRule {
+
+    private final Set<String> ignoredThings = Collections.synchronizedSet(new HashSet<>());
+
+    @JRuleName("Device monitoring - Track and schedule restart if thing goes offline")
+    @JRuleWhenThingTrigger(thing = "*", from = JRuleThingStatus.ONLINE)
+    @JRuleWhenThingTrigger(thing = "*", to = JRuleThingStatus.ONLINE)
+    public synchronized void startTrackingNonOnlineThing(JRuleThingEvent thingEvent) {
+        if(!ignoredThings.contains(thingEvent.getThingUID())) {
+            // ... do something about it
+        }
+    }
+}
+
+// Concrete class for Site 1 (separate file)
+public class Site1ThingMonitoring extends AbstractThingMonitoringRule {
+    public Site1ThingMonitoring() {
+        addIgnoredThing(JRuleThings.my_tv_that_is_offline_when_switched_off.getThingUID());
+    }
+}
+
+// Concrete class for Site 2 (separate file)
+public class Site2ThingMonitoring extends AbstractThingMonitoringRule {
+    public Site2ThingMonitoring() {
+        addIgnoredThing(JRuleThings.beacon_that_goes_offline_when_not_used.getThingUID());
     }
 }
 ```
